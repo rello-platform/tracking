@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased (HOME INSIGHT HI-51: one Home Scout page template)
+
+Registry only. `ROUTES["home-scout"]` gains `/home/email/confirm`, the homeowner's resubscribe confirmation page
+(The-Home-Scout `src/app/(owner)/[agentSlug]/home/email/confirm/page.tsx`). It is an owner page under `[agentSlug]`,
+so v0.8.0's rule covers it, and Home Scout's `agent-pages-tracking-tag` guard refuses an agent page whose template is
+not registered here.
+
+- It sits just after `/home/auth` (the other session-less `/home` page). Nothing earlier can match it (no
+  `[param]` template at depth 3 under `/home`), and `/home` and `/home/auth` still match themselves.
+- **Unchanged:** every other app's `ROUTES`, every app's `FEATURES` (both pinned by hash against v0.9.0 in the new
+  test), the event schemas, the page script, the server helper, the redirect and the ads loader.
+- Tests: `tests/registry-home-scout-hi51.test.ts` (new). Older pins that list home-scout exactly take the new
+  template out before comparing.
+- No version bump or tag in this change: those follow audit and merge.
+
 ## v0.9.0 — 2026-11-28 (HOME INSIGHT HI-04: six Rello screen names, spec RELLO-HOME-INSIGHT §9 HI-04, seam X-29)
 
 Registry only. `ROUTES.rello` gains the six screen names Rello will send as `screen.opened` for Home Insight (HI-52,

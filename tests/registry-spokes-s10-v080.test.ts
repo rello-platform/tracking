@@ -68,6 +68,10 @@ const sample = (t: string, v: string) => t.replace(/\[[a-zA-Z]+\]/g, v);
 const VALUES = ["clx9q2w3e0000abcd1234efgh", "jane-doe", "123456"];
 
 /** A spoke_public page.view carrying `path`, as the engine stamps it (tenant + host-derived app). */
+/** HI-51 (registry-home-scout-hi51) adds "/home/email/confirm" to home-scout after these; taken out before comparing. */
+const HI51 = ["/home/email/confirm"];
+const listOf = (app: AppSlug) => (app === HOME_SCOUT ? ROUTES[app].filter((t) => !HI51.includes(t)) : ROUTES[app]);
+
 const pageView = (app: AppSlug, path: string) =>
   EVENT_SCHEMAS["page.view"].safeParse({ name: "page.view", ...common({ app, surface: "spoke_public", tenantId: "tenant-1" }), path, pageType: "other" });
 
@@ -75,14 +79,14 @@ describe("v0.8.0 appends exactly the S10 templates, and nothing else changes", (
   test("each of the three apps = its v0.7.0 list, unchanged and first, then exactly its ADDED templates, in order", () => {
     for (const app of THREE) {
       const [n, hash] = V070[app];
-      expect(h16(ROUTES[app].slice(0, n)), `${app} v0.7.0 entries`).toBe(hash);
-      expect([...ROUTES[app].slice(n)], `${app} added`).toEqual([...ADDED[app]]);
+      expect(h16(listOf(app).slice(0, n)), `${app} v0.7.0 entries`).toBe(hash);
+      expect([...listOf(app).slice(n)], `${app} added`).toEqual([...ADDED[app]]);
     }
   });
 
   test("the counts: home-scout 34 added (13 → 47), home-ready 4 (17 → 21), home-stretch 28 (6 → 34)", () => {
     expect([ADDED[HOME_SCOUT].length, ADDED[HOME_READY].length, ADDED[HOME_STRETCH].length]).toEqual([34, 4, 28]);
-    expect([ROUTES[HOME_SCOUT].length, ROUTES[HOME_READY].length, ROUTES[HOME_STRETCH].length]).toEqual([47, 21, 34]);
+    expect([listOf(HOME_SCOUT).length, ROUTES[HOME_READY].length, ROUTES[HOME_STRETCH].length]).toEqual([47, 21, 34]);
   });
 
   test("every other app's list is byte-identical to v0.7.0", () => {
