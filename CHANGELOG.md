@@ -12,6 +12,10 @@ types inferred from them, so a reader parses the engine's 200 with `.safeParse()
   before it sends one: reach shrinks with depth, `hostUnknown` is exactly `host === null`, no bot rows; the heat grid adds
   up to its totals and every cell lies inside the grid the answer echoes. The request echo (tenant, host, path, days, width
   class) and the window length are the reader's to compare.
+- **`sectionReads`, optional, ahead of the engine (Platform KA 2510):** `HeatReportResponseSchema` takes an optional
+  `sectionReads: [{ sectionId, reads }]` (`HeatSectionReadSchema`), section.read counts for the page including sections
+  with no clicks. Today's engine does not send it, so its answer still parses; a reader shows the field's absence as "not
+  reported", never as "no sections". A section appears once. The engine adding it is a later engine change.
 - Tests: `tests/reports.test.ts` (new) pins each key set to the engine's interfaces as written at 1108b8b4, so a field
   added, removed or renamed on either side turns it red.
 - **Unchanged:** the event schemas, `FEATURES`, `ROUTES`, the page script, the heat capture, the ads loader, the server

@@ -3,7 +3,8 @@
  * DISCOVERED-RELLO-TRACKING-ENGINE-REPORT-RESPONSE-TYPES-HAVE-NO-IMPORT-PATH-261130; Platform KA prompt 2507 ruling K2).
  *
  *   GET /v1/report/scroll → ScrollReportResponse   (tracking-engine src/scroll-report.ts:133-155 @ 1108b8b4, H2)
- *   GET /v1/report/heat   → HeatReportResponse     (tracking-engine src/heat-report.ts:157-198 @ 1108b8b4, H7)
+ *   GET /v1/report/heat   → HeatReportResponse     (tracking-engine src/heat-report.ts:157-198 @ 1108b8b4, H7), plus one
+ *                                                   OPTIONAL field the engine does not send yet: sectionReads (KA 2510)
  *
  * Until now each reader declared its own copy of these shapes (Rello's src/lib/tracking/scroll-report-client.ts for the
  * scroll report), so the engine could change a field and every reader would keep compiling. These schemas are the one
@@ -110,6 +111,11 @@ export const HeatSectionSchema = z
     cells: z.array(HeatSectionCellSchema),
 })
     .strict();
+/**
+ * One section's section.read count on this page in the window (Platform KA 2510). OPTIONAL on the answer: today's engine
+ * does not send it, and a reader must show its absence as "not reported", never as "no sections" (unknown is not absent).
+ */
+export const HeatSectionReadSchema = z.object({ sectionId: SECTION_ID, reads: COUNT }).strict();
 const sumN = (cells) => cells.reduce((s, c) => s + c.n, 0);
 export const HeatReportResponseSchema = z
     .object({
@@ -130,6 +136,11 @@ export const HeatReportResponseSchema = z
     doc: z.array(HeatCellSchema),
     fixed: z.array(HeatCellSchema),
     sections: z.array(HeatSectionSchema),
+    /**
+     * OPTIONAL (Platform KA 2510): section.read counts for this host and path in the window, by sectionId, including
+     * sections with no clicks. Absent = not reported (today's engine); present and [] = no section was read.
+     */
+    sectionReads: z.array(HeatSectionReadSchema).optional(),
 })
     .strict()
     .superRefine((r, ctx) => {
@@ -164,4 +175,10 @@ export const HeatReportResponseSchema = z
         bad(["clicks", "section"], "the sections do not add up to clicks.section");
     if (r.clicks.section > r.clicks.doc)
         bad(["clicks", "section"], "more section clicks than doc clicks");
+    const readIds = new Set();
+    (r.sectionReads ?? []).forEach((x, i) => {
+        if (readIds.has(x.sectionId))
+            bad(["sectionReads", i, "sectionId"], "a section's reads appear twice");
+        readIds.add(x.sectionId);
+    });
 });

@@ -3,7 +3,8 @@
  * DISCOVERED-RELLO-TRACKING-ENGINE-REPORT-RESPONSE-TYPES-HAVE-NO-IMPORT-PATH-261130; Platform KA prompt 2507 ruling K2).
  *
  *   GET /v1/report/scroll → ScrollReportResponse   (tracking-engine src/scroll-report.ts:133-155 @ 1108b8b4, H2)
- *   GET /v1/report/heat   → HeatReportResponse     (tracking-engine src/heat-report.ts:157-198 @ 1108b8b4, H7)
+ *   GET /v1/report/heat   → HeatReportResponse     (tracking-engine src/heat-report.ts:157-198 @ 1108b8b4, H7), plus one
+ *                                                   OPTIONAL field the engine does not send yet: sectionReads (KA 2510)
  *
  * Until now each reader declared its own copy of these shapes (Rello's src/lib/tracking/scroll-report-client.ts for the
  * scroll report), so the engine could change a field and every reader would keep compiling. These schemas are the one
@@ -90,6 +91,15 @@ export declare const HeatSectionSchema: z.ZodObject<{
     }, z.core.$strict>>;
 }, z.core.$strict>;
 export type HeatSection = z.infer<typeof HeatSectionSchema>;
+/**
+ * One section's section.read count on this page in the window (Platform KA 2510). OPTIONAL on the answer: today's engine
+ * does not send it, and a reader must show its absence as "not reported", never as "no sections" (unknown is not absent).
+ */
+export declare const HeatSectionReadSchema: z.ZodObject<{
+    sectionId: z.ZodString;
+    reads: z.ZodNumber;
+}, z.core.$strict>;
+export type HeatSectionRead = z.infer<typeof HeatSectionReadSchema>;
 export declare const HeatReportResponseSchema: z.ZodObject<{
     tenant: z.ZodString;
     host: z.ZodString;
@@ -138,6 +148,10 @@ export declare const HeatReportResponseSchema: z.ZodObject<{
             n: z.ZodNumber;
         }, z.core.$strict>>;
     }, z.core.$strict>>;
+    sectionReads: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        sectionId: z.ZodString;
+        reads: z.ZodNumber;
+    }, z.core.$strict>>>;
 }, z.core.$strict>;
 export type HeatReportResponse = z.infer<typeof HeatReportResponseSchema>;
 //# sourceMappingURL=reports.d.ts.map

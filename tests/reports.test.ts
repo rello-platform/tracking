@@ -8,6 +8,8 @@
  *   RP-3  the arithmetic the engine guarantees is checked: reach shrinks with depth, hostUnknown = (host === null), no
  *         bot rows; the heat grid adds up to its totals and every cell lies inside the echoed grid.
  *   RP-4  the package guards pass: every string bounded, every object strict.
+ *   RP-5  sectionReads (KA 2510): optional, so today's engine answer (without it) parses; present, each entry is strict,
+ *         a slug and a count, and a section appears once.
  */
 import { describe, expect, test } from "vitest";
 import {
@@ -15,6 +17,7 @@ import {
   HeatReportGridSchema,
   HeatReportResponseSchema,
   HeatSectionCellSchema,
+  HeatSectionReadSchema,
   HeatSectionSchema,
   REPORT_MAX_DAYS,
   ScrollReportResponseSchema,
@@ -39,6 +42,8 @@ const ENGINE = {
   heatResponse: ["tenant", "host", "path", "widthClass", "days", "since", "until", "grid", "pageViews", "clicks", "unreadable", "doc", "fixed", "sections"],
   heatClicks: ["doc", "fixed", "section"],
 };
+/** Keys this package adds ahead of the engine: optional, so the engine's answer without them still parses (KA 2510). */
+const AHEAD_OF_ENGINE = { heatResponse: ["sectionReads"], heatSectionRead: ["sectionId", "reads"] };
 
 const SCROLL: ScrollReportResponse = {
   tenant: "tenant_rello_growth",
@@ -95,7 +100,8 @@ describe("RP-1 key sets equal the engine's shapes (tracking-engine 1108b8b4)", (
     expect(keys(HeatCellSchema)).toEqual(sorted(ENGINE.heatCell));
     expect(keys(HeatSectionCellSchema)).toEqual(sorted(ENGINE.heatSectionCell));
     expect(keys(HeatSectionSchema)).toEqual(sorted(ENGINE.heatSection));
-    expect(keys(HeatReportResponseSchema)).toEqual(sorted(ENGINE.heatResponse));
+    expect(keys(HeatReportResponseSchema)).toEqual(sorted([...ENGINE.heatResponse, ...AHEAD_OF_ENGINE.heatResponse]));
+    expect(keys(HeatSectionReadSchema)).toEqual(sorted(AHEAD_OF_ENGINE.heatSectionRead));
     expect(keys(HeatReportResponseSchema.shape.clicks)).toEqual(sorted(ENGINE.heatClicks));
   });
   test("the window limit is the engine's 92 days", () => {
@@ -114,7 +120,7 @@ describe("RP-2 engine-shaped answers parse; anything else is refused", () => {
     expect(heatIssues(none)).toEqual([]);
   });
   test.each([
-    ["an extra top-level key", (h: Record<string, unknown>) => ({ ...h, sectionReads: [] })],
+    ["an extra top-level key", (h: Record<string, unknown>) => ({ ...h, sectionTimes: [] })],
     ["an extra key in clicks", (h: Record<string, unknown>) => ({ ...h, clicks: { ...(h.clicks as object), total: 11 } })],
     ["an extra key on a cell", (h: Record<string, unknown>) => ({ ...h, doc: [{ cx: 4, cy: 3, n: 2, x: 1 }, ...(h.doc as object[]).slice(1)] })],
     ["pageViews missing", (h: Record<string, unknown>) => Object.fromEntries(Object.entries(h).filter(([k]) => k !== "pageViews"))],
@@ -178,5 +184,26 @@ describe("RP-4 the package guards hold for the report schemas", () => {
   ])("%s: every string bounded, every object strict", (_name, schema) => {
     expect(findUnboundedStrings(schema)).toEqual([]);
     expect(findNonStrictObjects(schema)).toEqual([]);
+  });
+});
+
+describe("RP-5 sectionReads is optional and checked when present (KA 2510)", () => {
+  test("absent (today's engine answer) parses, and stays absent", () => {
+    const r = HeatReportResponseSchema.parse(HEAT);
+    expect("sectionReads" in r).toBe(false);
+  });
+  test("present, including a section with no clicks, parses as sent; [] parses", () => {
+    const withReads = { ...clone(HEAT), sectionReads: [{ sectionId: "hero", reads: 40 }, { sectionId: "awards", reads: 3 }] };
+    expect(HeatReportResponseSchema.parse(withReads)).toEqual(withReads);
+    expect(heatIssues({ ...clone(HEAT), sectionReads: [] })).toEqual([]);
+  });
+  test.each([
+    ["a duplicate section", [{ sectionId: "hero", reads: 1 }, { sectionId: "hero", reads: 2 }], "sectionReads.1.sectionId"],
+    ["a non-slug id", [{ sectionId: "Hero", reads: 1 }], "sectionReads.0.sectionId"],
+    ["a negative count", [{ sectionId: "hero", reads: -1 }], "sectionReads.0.reads"],
+    ["an extra key", [{ sectionId: "hero", reads: 1, seconds: 4 }], "sectionReads.0"],
+    ["not a list", { hero: 1 }, "sectionReads"],
+  ])("%s is refused", (_name, sectionReads, path) => {
+    expect(heatIssues({ ...clone(HEAT), sectionReads })).toContain(path);
   });
 });
