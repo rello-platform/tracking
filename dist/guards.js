@@ -45,7 +45,12 @@ export function findNonStrictObjects(schema) {
  * KA ruling 1786 (plan §4 and S12 design §3.5, marker S12-SIZE-KA1786) for S12b's ads hook.
  */
 export const SCRIPT_GZIP_LIMIT_BYTES = 3584;
-/** Pure check used by the size test; `gzipBytes` is the minified file's gzip size. */
+/**
+ * HEATMAPS H4 (design §C.5): the `/t/h.v1.js` body's own limit, minified + gzipped, checked by
+ * tests/heat-script.test.ts on the built dist/script/h.js with `checkScriptSize(bytes, HEAT_GZIP_LIMIT_BYTES)`.
+ */
+export const HEAT_GZIP_LIMIT_BYTES = 1024;
+/** Pure check used by the size tests; `gzipBytes` is the minified file's gzip size. */
 export function checkScriptSize(gzipBytes, limit = SCRIPT_GZIP_LIMIT_BYTES) {
     return { ok: Number.isFinite(gzipBytes) && gzipBytes > 0 && gzipBytes <= limit, gzipBytes, limit };
 }

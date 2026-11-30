@@ -33,4 +33,6 @@ export const VALID: Record<string, Record<string, unknown>> = {
   identify: { name: "identify", ...common({ surface: "in_app" }), person: "lead:clx123abc", source: "sign_in" },
   "screen.opened": { name: "screen.opened", ...common({ surface: "in_app" }), route: "/leads/[id]" },
   "feature.used": { name: "feature.used", ...common({ surface: "in_app" }), feature: "upsell.leads-tab.viewed", count: 1 },
+  // HEATMAPS H4 (design §C.1): a doc-layer click 40 % down the pricing section.
+  "heat.click": { name: "heat.click", ...common(), path: "/pricing", pageId: "pg_8f2k3j4h5g6", widthClass: "l", layer: "doc", x: 512, y: 1840, docHeight: 4200, sectionId: "pricing", sectionY: 400 },
 };
