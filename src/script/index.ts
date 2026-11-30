@@ -11,6 +11,9 @@
  *
  * On spoke_public the script sends only `page.view` (on load and on an in-page route
  * change): no scroll, section, click or pagehide listener is installed (§3.3 item 4).
+ *
+ * s.v1.3 (HEATMAPS H4, design §B limit 1 and §C.5): `__rt.h` beside `__rt.ads`, `/t/h.v1.js` appended
+ * in the same idle callback as `/t/a.v1.js`, and one depth check right after the first view.
  */
 import { createTransport, matchTemplate, type ClientEvent } from "./core.js";
 
@@ -165,11 +168,16 @@ const safe =
       true,
     );
 
-    const loader = safe(() => {
+    const add = safe((src: string) => {
       const s = d.createElement("script");
-      s.src = "/t/a.v1.js";
+      s.src = src;
       d.head.appendChild(s);
     });
+    // HEATMAPS §C.5: the heat capture loads in the same idle callback as the ads loader.
+    const loader = (): void => {
+      add("/t/a.v1.js");
+      add("/t/h.v1.js");
+    };
     const idle = safe(() => {
       if (w.requestIdleCallback) w.requestIdleCallback(loader);
       else w.setTimeout(loader, 1);
@@ -241,6 +249,9 @@ const safe =
             t.push({ name: "ads.decision", pageId, reason });
           }
         }),
+        // HEATMAPS §C.5: /t/h.v1.js hands each click here, so it rides this transport (timer, rt_q,
+        // retries, b/v) with this load's pageId; the name and pageId are set here, never by the caller.
+        h: safe((o: unknown) => t.push(withPath({ ...(o as object), name: "heat.click", pageId }))),
       };
       // S12 design §3.1 (Rev 2: no GPC skip): the ads loader, once per document, after load and an
       // idle callback. The edge decides what it holds.
@@ -248,6 +259,9 @@ const safe =
       else w.addEventListener("load", idle);
     }
     view();
+    // HEATMAPS §B limit 1: content above the fold sends its crossings at load, and a page that fits
+    // the screen sends 100 (only where the scroll listener runs; spoke_public sends page.view only).
+    if (full) onScroll();
     t.retryParked();
   } catch {
     /* the page never knows */

@@ -105,6 +105,8 @@ function boot(opts: { surface?: string; search?: string; gpc?: boolean; idle?: b
 }
 
 const LOADER = "script /t/a.v1.js";
+/** s.v1.3 (HEATMAPS H4, §C.5): /t/h.v1.js follows the ads loader in the same idle callback. */
+const HEAT = "script /t/h.v1.js";
 
 describe("the loader request: once per document, after load and idle (§3.1, §8 Rev 3)", () => {
   test.each(["marketing", "tenant_site"])("%s: nothing before load; nothing before idle; then exactly one /t/a.v1.js", async (surface) => {
@@ -114,7 +116,7 @@ describe("the loader request: once per document, after load and idle (§3.1, §8
     expect(h.appended).toEqual([]);
     expect(h.idles).toHaveLength(1);
     h.runIdle();
-    expect(h.appended).toEqual([LOADER]);
+    expect(h.appended).toEqual([LOADER, HEAT]);
   });
   test("not per SPA navigation: pushState, replaceState and popstate after the load add no second request", async () => {
     const h = boot();
@@ -125,14 +127,14 @@ describe("the loader request: once per document, after load and idle (§3.1, §8
     (h.winL.popstate ?? []).forEach((f) => f({}));
     h.runIdle();
     await h.advance(10_000);
-    expect(h.appended).toEqual([LOADER]);
+    expect(h.appended).toEqual([LOADER, HEAT]);
     expect(h.events().filter((e) => e.name === "page.view")).toHaveLength(4);
   });
   test("no GPC skip (Rev 2, GD-2870): a GPC browser still requests the loader, and its batches carry gpc", async () => {
     const h = boot({ gpc: true });
     h.load();
     h.runIdle();
-    expect(h.appended).toEqual([LOADER]);
+    expect(h.appended).toEqual([LOADER, HEAT]);
     expect(h.batches[0]!.gpc).toBe(true);
   });
   test("no requestIdleCallback (Safari): a timer stands in for idle, still after load", async () => {
@@ -141,7 +143,7 @@ describe("the loader request: once per document, after load and idle (§3.1, §8
     expect(h.appended).toEqual([]);
     h.load();
     await h.advance(10);
-    expect(h.appended).toEqual([LOADER]);
+    expect(h.appended).toEqual([LOADER, HEAT]);
   });
   test("a script that starts after load (readyState complete) still requests once, after idle", () => {
     const h = boot({ readyState: "complete" });
@@ -149,7 +151,7 @@ describe("the loader request: once per document, after load and idle (§3.1, §8
     h.runIdle();
     h.load();
     h.runIdle();
-    expect(h.appended).toEqual([LOADER]);
+    expect(h.appended).toEqual([LOADER, HEAT]);
   });
 });
 
@@ -238,7 +240,9 @@ describe("which surfaces run the hook (§3.4: marketing and tenant_site; never p
     expect(h.appended).toEqual([]);
     expect(h.rt()).toBeUndefined();
     expect(Object.keys(h.winL)).not.toContain("load");
-    expect(h.events().map((e) => e.name)).toEqual(["page.view"]);
+    // s.v1.3 (HEATMAPS H4, §B limit 1): in_app runs the scroll listener, so the load-time check sends the
+    // crossings above the fold (this harness: 600 of 1,000 px → 25, 50). Still no ads event of any kind.
+    expect(h.events().map((e) => e.name)).toEqual(["page.view", "scroll.depth", "scroll.depth"]);
     expect(h.events()[0]).not.toHaveProperty("pageId");
     expect(h.events()[0]).not.toHaveProperty("nav");
   });
@@ -251,7 +255,8 @@ describe("everything the script sends passes the package's schemas", () => {
     h.history.pushState({}, "", "/pricing");
     await h.advance(10_000);
     const evs = h.events();
-    expect(evs.map((e) => e.name).sort()).toEqual(["ads.decision", "landing.adclick", "page.view", "page.view"]);
+    // s.v1.3: plus the two load-time crossings (25, 50), stored events like any other.
+    expect(evs.map((e) => e.name).sort()).toEqual(["ads.decision", "landing.adclick", "page.view", "page.view", "scroll.depth", "scroll.depth"]);
     for (const e of evs) {
       const r = (CLIENT_EVENT_NAMES as readonly string[]).includes(e.name) ? parseClientEvent(e) : parseEvent({ ...common({ surface }), ...e });
       expect(r.ok, `${e.name}: ${JSON.stringify(r)}`).toBe(true);

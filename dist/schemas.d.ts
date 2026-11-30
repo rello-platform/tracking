@@ -1,5 +1,5 @@
 /**
- * The 12 events (plan §3.1). Every schema is `.strict()`: no event has a free-form
+ * The 13 events (plan §3.1; `heat.click` is the 13th, HEATMAPS H4). Every schema is `.strict()`: no event has a free-form
  * property bag, and an extra key is refused (§3.3 item 1). Every string is bounded
  * (§3.3 item 5; enforced by `findUnboundedStrings` in ./guards and its test).
  *
@@ -11,7 +11,7 @@
  */
 import { z } from "zod";
 import { type AppSlug } from "@rello-platform/slugs";
-export declare const EVENT_NAMES: readonly ["link.hit", "link.scanned", "visit.start", "page.view", "page.leave", "scroll.depth", "section.read", "cta.click", "widget.use", "identify", "screen.opened", "feature.used"];
+export declare const EVENT_NAMES: readonly ["link.hit", "link.scanned", "visit.start", "page.view", "page.leave", "scroll.depth", "section.read", "cta.click", "widget.use", "identify", "screen.opened", "feature.used", "heat.click"];
 export type EventName = (typeof EVENT_NAMES)[number];
 export declare const SURFACES: readonly ["marketing", "tenant_site", "spoke_public", "in_app"];
 export declare const DEVICE_CLASSES: readonly ["mobile", "tablet", "desktop", "bot"];
@@ -22,6 +22,10 @@ export declare const PAGE_TYPES: readonly ["home", "feature", "pricing", "compar
 export declare const SCROLL_DEPTHS: readonly [25, 50, 75, 100];
 export declare const WIDGET_ACTIONS: readonly ["open", "change", "submit"];
 export declare const IDENTIFY_SOURCES: readonly ["email_token", "sign_in", "form", "checkout"];
+/** HEATMAPS H4 (design §C.1): heat.click's viewport width class, CSS px: < 640, 640–1023, 1024–1439, ≥ 1440. */
+export declare const HEAT_WIDTH_CLASSES: readonly ["s", "m", "l", "x"];
+/** HEATMAPS H4 (design §C.3): "fixed" for a click inside position fixed/sticky or dialog[open]; "doc" otherwise. */
+export declare const HEAT_LAYERS: readonly ["doc", "fixed"];
 /** S12 design §8 Rev 3 reach block: whether a page view is the document load or an in-page route change. */
 export declare const PAGE_NAVS: readonly ["load", "spa"];
 /**
@@ -35,7 +39,7 @@ type Registry = {
     readonly [A in AppSlug]: readonly string[];
 };
 /**
- * Build the 12 schemas against a pair of registries. The package exports them built
+ * Build the 13 schemas against a pair of registries. The package exports them built
  * against `FEATURES` and `ROUTES` (`EVENT_SCHEMAS`); tests can build them against a
  * fixture registry to exercise an accepted `feature.used`.
  */
@@ -643,6 +647,63 @@ export declare function buildEventSchemas(reg: {
         clickId: z.ZodOptional<z.ZodString>;
         name: z.ZodLiteral<"feature.used">;
     }, z.core.$strict>;
+    readonly "heat.click": z.ZodObject<{
+        path: z.ZodOptional<z.ZodString>;
+        id: z.ZodUUID;
+        ts: z.ZodISODateTime;
+        tenantId: z.ZodString;
+        app: z.ZodEnum<{
+            arive: "arive";
+            rello: "rello";
+            "harvest-home": "harvest-home";
+            "home-ready": "home-ready";
+            "home-stretch": "home-stretch";
+            "home-scout": "home-scout";
+            "market-intel": "market-intel";
+            "newsletter-studio": "newsletter-studio";
+            "the-oven": "the-oven";
+            "the-drumbeat": "the-drumbeat";
+            "open-house-hub": "open-house-hub";
+            "pathfinder-pro": "pathfinder-pro";
+            "prequal-pro": "prequal-pro";
+        }>;
+        surface: z.ZodEnum<{
+            marketing: "marketing";
+            tenant_site: "tenant_site";
+            spoke_public: "spoke_public";
+            in_app: "in_app";
+        }>;
+        visitorId: z.ZodString;
+        sessionId: z.ZodString;
+        clickId: z.ZodOptional<z.ZodString>;
+        country: z.ZodString;
+        region: z.ZodString;
+        deviceClass: z.ZodEnum<{
+            mobile: "mobile";
+            tablet: "tablet";
+            desktop: "desktop";
+            bot: "bot";
+        }>;
+        ipHash: z.ZodString;
+        gpc: z.ZodBoolean;
+        name: z.ZodLiteral<"heat.click">;
+        pageId: z.ZodString;
+        widthClass: z.ZodEnum<{
+            s: "s";
+            m: "m";
+            l: "l";
+            x: "x";
+        }>;
+        layer: z.ZodEnum<{
+            fixed: "fixed";
+            doc: "doc";
+        }>;
+        x: z.ZodNumber;
+        y: z.ZodNumber;
+        docHeight: z.ZodOptional<z.ZodNumber>;
+        sectionId: z.ZodOptional<z.ZodString>;
+        sectionY: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strict>;
 };
 export declare const EVENT_SCHEMAS: {
     readonly "link.hit": z.ZodObject<{
@@ -1244,6 +1305,63 @@ export declare const EVENT_SCHEMAS: {
         }>;
         clickId: z.ZodOptional<z.ZodString>;
         name: z.ZodLiteral<"feature.used">;
+    }, z.core.$strict>;
+    readonly "heat.click": z.ZodObject<{
+        path: z.ZodOptional<z.ZodString>;
+        id: z.ZodUUID;
+        ts: z.ZodISODateTime;
+        tenantId: z.ZodString;
+        app: z.ZodEnum<{
+            arive: "arive";
+            rello: "rello";
+            "harvest-home": "harvest-home";
+            "home-ready": "home-ready";
+            "home-stretch": "home-stretch";
+            "home-scout": "home-scout";
+            "market-intel": "market-intel";
+            "newsletter-studio": "newsletter-studio";
+            "the-oven": "the-oven";
+            "the-drumbeat": "the-drumbeat";
+            "open-house-hub": "open-house-hub";
+            "pathfinder-pro": "pathfinder-pro";
+            "prequal-pro": "prequal-pro";
+        }>;
+        surface: z.ZodEnum<{
+            marketing: "marketing";
+            tenant_site: "tenant_site";
+            spoke_public: "spoke_public";
+            in_app: "in_app";
+        }>;
+        visitorId: z.ZodString;
+        sessionId: z.ZodString;
+        clickId: z.ZodOptional<z.ZodString>;
+        country: z.ZodString;
+        region: z.ZodString;
+        deviceClass: z.ZodEnum<{
+            mobile: "mobile";
+            tablet: "tablet";
+            desktop: "desktop";
+            bot: "bot";
+        }>;
+        ipHash: z.ZodString;
+        gpc: z.ZodBoolean;
+        name: z.ZodLiteral<"heat.click">;
+        pageId: z.ZodString;
+        widthClass: z.ZodEnum<{
+            s: "s";
+            m: "m";
+            l: "l";
+            x: "x";
+        }>;
+        layer: z.ZodEnum<{
+            fixed: "fixed";
+            doc: "doc";
+        }>;
+        x: z.ZodNumber;
+        y: z.ZodNumber;
+        docHeight: z.ZodOptional<z.ZodNumber>;
+        sectionId: z.ZodOptional<z.ZodString>;
+        sectionY: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strict>;
 };
 export type TrackingEvent = {

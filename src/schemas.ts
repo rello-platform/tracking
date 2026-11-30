@@ -1,5 +1,5 @@
 /**
- * The 12 events (plan §3.1). Every schema is `.strict()`: no event has a free-form
+ * The 13 events (plan §3.1; `heat.click` is the 13th, HEATMAPS H4). Every schema is `.strict()`: no event has a free-form
  * property bag, and an extra key is refused (§3.3 item 1). Every string is bounded
  * (§3.3 item 5; enforced by `findUnboundedStrings` in ./guards and its test).
  *
@@ -27,6 +27,7 @@ export const EVENT_NAMES = [
   "identify",
   "screen.opened",
   "feature.used",
+  "heat.click",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
@@ -42,6 +43,10 @@ export const PAGE_TYPES = [
 export const SCROLL_DEPTHS = [25, 50, 75, 100] as const;
 export const WIDGET_ACTIONS = ["open", "change", "submit"] as const;
 export const IDENTIFY_SOURCES = ["email_token", "sign_in", "form", "checkout"] as const;
+/** HEATMAPS H4 (design §C.1): heat.click's viewport width class, CSS px: < 640, 640–1023, 1024–1439, ≥ 1440. */
+export const HEAT_WIDTH_CLASSES = ["s", "m", "l", "x"] as const;
+/** HEATMAPS H4 (design §C.3): "fixed" for a click inside position fixed/sticky or dialog[open]; "doc" otherwise. */
+export const HEAT_LAYERS = ["doc", "fixed"] as const;
 
 const ID = z.string().max(64).regex(/^[A-Za-z0-9_-]{1,64}$/);
 const SLUG_ID = z.string().max(64).regex(/^[a-z0-9-]{1,64}$/);
@@ -51,6 +56,9 @@ const PATH = z.string().max(512).regex(/^\/[^\s?#]*$/);
 /** The recipient token shape `r<v>.<recipientId>.<mac>` (§2.3); only Rello verifies it. */
 const TOKEN = z.string().max(160).regex(/^r[0-9]{1,3}\.[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{1,64}$/);
 const UTM_VALUE = z.string().max(100);
+/** HEATMAPS H4: a permille (0–1000) and a document position in CSS px (0–32767). */
+const PERMILLE = z.number().int().min(0).max(1000);
+const DOC_PX = z.number().int().min(0).max(32767);
 /**
  * S12 design §5.1 Rev 3: the ad-click ids the EDGE writes on `visit.start` and `link.hit` (from the
  * client's `landing.adclick`, or from `/t/c`'s own URL). Up to 4, one per kind. Never browser-written.
@@ -151,7 +159,7 @@ function routeIsRegistered(routes: Registry, app: AppSlug, value: string): boole
 }
 
 /**
- * Build the 12 schemas against a pair of registries. The package exports them built
+ * Build the 13 schemas against a pair of registries. The package exports them built
  * against `FEATURES` and `ROUTES` (`EVENT_SCHEMAS`); tests can build them against a
  * fixture registry to exercise an accepted `feature.used`.
  */
@@ -229,6 +237,37 @@ export function buildEventSchemas(reg: { features: Registry; routes: Registry })
           ctx.addIssue({ code: "custom", path: ["feature"], message: `feature is not registered for ${e.app}` });
         }
       }),
+    // HEATMAPS H4 (design §C.1): one click's position, never its content. Every field is a bounded
+    // number, an enum or an allow-listed slug. pageId joins it to its page.view (nav=load).
+    "heat.click": pathEvent("heat.click", {
+      pageId: ID,
+      widthClass: z.enum(HEAT_WIDTH_CLASSES),
+      layer: z.enum(HEAT_LAYERS),
+      x: PERMILLE, // doc: of the document width; fixed: of the viewport width
+      y: DOC_PX, // doc: px from the document top; fixed: a permille of the viewport height (≤ 1000)
+      docHeight: DOC_PX.min(1).optional(), // doc only
+      sectionId: SLUG_ID.optional(), // doc only: the nearest [data-section]
+      sectionY: PERMILLE.optional(), // doc only, with sectionId: the position within that section's box
+    }).superRefine((e, ctx) => {
+      // Published pages only: a client portal (spoke_public) or an in-app screen never records clicks.
+      // (The intake leaves it out and counts it there first, H5; this is the second layer.)
+      if (e.surface !== "marketing" && e.surface !== "tenant_site") {
+        ctx.addIssue({ code: "custom", path: ["surface"], message: "heat.click is accepted only on marketing and tenant_site" });
+      }
+      if (e.layer === "fixed") {
+        if (e.y > 1000) ctx.addIssue({ code: "custom", path: ["y"], message: "a fixed-layer y is a permille of the viewport (≤ 1000)" });
+        for (const k of ["docHeight", "sectionId", "sectionY"] as const) {
+          if (e[k] !== undefined) ctx.addIssue({ code: "custom", path: [k], message: `${k} is accepted only on the doc layer` });
+        }
+      } else if (e.docHeight === undefined) {
+        ctx.addIssue({ code: "custom", path: ["docHeight"], message: "a doc-layer click carries docHeight" });
+      } else if (e.y > e.docHeight) {
+        ctx.addIssue({ code: "custom", path: ["y"], message: "a doc-layer y is within docHeight" });
+      }
+      if ((e.sectionId === undefined) !== (e.sectionY === undefined)) {
+        ctx.addIssue({ code: "custom", path: [e.sectionId === undefined ? "sectionId" : "sectionY"], message: "sectionId and sectionY come together or not at all" });
+      }
+    }),
   } as const;
 }
 

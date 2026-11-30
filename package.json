@@ -1,7 +1,7 @@
 {
   "name": "@rello-platform/tracking",
-  "version": "0.9.0",
-  "description": "Platform tracking vocabulary for the Rello ecosystem: the 12 event schemas, the FEATURES and ROUTES registries, the page script, and the /t/c redirect.",
+  "version": "0.10.0",
+  "description": "Platform tracking vocabulary for the Rello ecosystem: the 13 event schemas, the FEATURES and ROUTES registries, the page script, the heat capture, and the /t/c redirect.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -34,7 +34,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "compile": "tsc && node scripts/build-script.mjs",
+    "compile": "node scripts/build-script.mjs && tsc",
     "typecheck": "tsc --noEmit",
     "test": "npm run compile && tsc -p tsconfig.test.json --noEmit && vitest run",
     "prepublishOnly": "npm run compile",
