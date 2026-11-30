@@ -12,10 +12,11 @@ npm install "@rello-platform/tracking@github:rello-platform/tracking#v0.6.0"
 
 | Export | What it is |
 |---|---|
-| `EVENT_NAMES`, `EVENT_SCHEMAS`, `parseEvent` | The 12 stored events (`link.hit`, `link.scanned`, `visit.start`, `page.view`, `page.leave`, `scroll.depth`, `section.read`, `cta.click`, `widget.use`, `identify`, `screen.opened`, `feature.used`). Each is a zod `.strict()` object; the event name is in `name`. Common fields are filled in by the edge or app server, never by a browser. |
+| `EVENT_NAMES`, `EVENT_SCHEMAS`, `parseEvent` | The 13 stored events (`link.hit`, `link.scanned`, `visit.start`, `page.view`, `page.leave`, `scroll.depth`, `section.read`, `cta.click`, `widget.use`, `identify`, `screen.opened`, `feature.used`, and since v0.10.0 `heat.click`). Each is a zod `.strict()` object; the event name is in `name`. Common fields are filled in by the edge or app server, never by a browser. |
 | `ROUTES[app]`, `matchRoute` | Registered route templates. `screen.opened.route`, and `path` on `spoke_public`/`in_app`, must be one of the event's app's templates. |
 | `FEATURES[app]` | Registered `feature.used` keys. An app's `feature.used` is refused unless its key is registered here in a reviewed release. v0.3.0 registers Rello's first eleven (S9 part 3); v0.5.0 registers the ten spoke apps' keys (112 in all); v0.6.0 appends the `upsell.<surface>.<event>` keys of the eight apps that sell Rello an upgrade (257). `arive` and `prequal-pro` register none. |
-| `findUnboundedStrings`, `findNonStrictObjects` | Guards: the package test runs them over all 12 schemas and requires an empty list. |
+| `findUnboundedStrings`, `findNonStrictObjects` | Guards: the package test runs them over all 13 schemas and requires an empty list. |
+| `heatScript`, `HEAT_GZIP_LIMIT_BYTES`, `HEAT_WIDTH_CLASSES`, `HEAT_LAYERS` | v0.10.0 (HEATMAPS H4): the body of `/t/h.v1.js` (built from `src/script/heat.ts` to `dist/script/h.js`, ≤ 1,024 B gzip), and `heat.click`'s enums. See [The heat capture](#the-heat-capture-thv1js-v0100). |
 | `checkScriptSize`, `SCRIPT_GZIP_LIMIT_BYTES` | The page script must be ≤ 3,584 B minified + gzipped (level 9); raised from 3,072 B by KA ruling 1786 (S12-SIZE-KA1786) for S12b's ads hook. |
 | `@rello-platform/tracking/redirect` | `redirectLocation(url)`: the pure `/t/c` 302. It removes `rg`, `r` and the four ad-click keys (`gclid`, `gbraid`, `wbraid`, `fbclid`, S12 §5.1) and keeps the rest of the query. A rejected destination goes to bare `/` (rule below). |
 | `CLIENT_EVENT_NAMES`, `CLIENT_EVENT_SCHEMAS`, `parseClientEvent` | S12b: the two client events the page script sends and the edge transforms (not stored events): `landing.adclick {pageId, params}` (the four ad-click keys, 1–4, unique) and `ads.decision {pageId, reason}`. `.strict()`, every string bounded. |
@@ -57,6 +58,13 @@ clients use (portals, `/c/[token]`, `/d/[token]`) get a `page.view` on load and 
 route change, and nothing else: the script installs no scroll, `[data-section]`, click or
 `pagehide` listener on that surface. Every other surface is unchanged.
 
+**s.v1.3 (v0.10.0, HEATMAPS H4).** One depth check runs right after the first `page.view`, so content
+above the fold sends its `scroll.depth` crossings at load and a page that fits the screen sends 100
+(design §B limit 1; not on `spoke_public`, which sends `page.view` only). On the published surfaces it
+adds `__rt.h` beside `__rt.ads` and appends `/t/h.v1.js` in the same idle callback after `load` as
+`/t/a.v1.js`. The engine serves this build at `/t/s.v1.3.js`; `/t/s.v1.2.js` keeps v0.8.0's bytes
+(sha256 `69d618de…`, frozen by the engine, H5).
+
 **It never throws into the page (v0.1.1, GD-2739).** Every callback it installs is guarded,
 and `rt_q` is validated on every read: anything that is not a well-formed batch is dropped and
 counted, never trusted. It wraps `history.pushState` / `replaceState` (a `replaceState` counts as
@@ -79,6 +87,28 @@ A foreground batch stays in `rt_q` until the edge answers:
 A parked batch keeps its `b` and `v`, so a retry has the same identity at the edge whatever
 happened to cookies, the session or the date. `rt_q` is capped at 200 events and 51,200 bytes of
 UTF-8 (the stored JSON text), oldest out.
+
+## The heat capture (`/t/h.v1.js`, v0.10.0)
+
+HEATMAPS H4 (DESIGN-TRACKING-HEATMAPS-261129 §C). `heatScript` is the body the engine serves at
+`/t/h.v1.js` to the hosts on its `HEAT_HOSTS` list (H5). s.v1.3 appends it on `marketing` and
+`tenant_site` only. Each click becomes one `heat.click`, handed to `__rt.h`, which adds the name,
+this load's `pageId` and the path, and sends it through the page script's transport.
+
+- **Positions, never content.** Every field is a bounded number, an enum or an allow-listed slug:
+  `widthClass` (`s` < 640, `m` 640–1023, `l` 1024–1439, `x` ≥ 1440 CSS px), `layer`, `x`, `y`,
+  and on the doc layer `docHeight` plus the nearest `[data-section]` as `sectionId` + `sectionY`.
+  It never reads a target's text, value, href, id, class or a selector.
+- **Two layers.** A click inside `position: fixed` / `sticky` or `dialog[open]` is `layer: "fixed"`,
+  with x and y as permilles of the viewport and no document height or section. It checks at most
+  32 elements, the target first. Every other click is `layer: "doc"`: x a permille of the document
+  width, y px from the top, and `docHeight`.
+- **Bounded.** Trusted clicks only (`isTrusted`), at most 50 per page load, one capture-phase passive
+  listener. Nothing is stored (no cookie, no `localStorage`), and nothing is thrown into the page.
+- **Refused off the published surfaces.** The schema accepts `heat.click` on `marketing` and
+  `tenant_site` only. The engine's intake leaves it out and counts it on `spoke_public` and `in_app`
+  first (H5).
+- **Size.** ≤ `HEAT_GZIP_LIMIT_BYTES` (1,024 B) minified + gzip-9, tested on the built file.
 
 ## The server sender (v0.2.0, S9)
 
@@ -128,8 +158,9 @@ check (`%2e%2e` included), so they can't climb out of `/t/c`.
 
 ## Build and release
 
-`npm test` compiles (tsc + `scripts/build-script.mjs`), typechecks the tests, and runs
-vitest. `dist/` is committed because consumers install from git tags; the pre-push
+`npm test` compiles (`scripts/build-script.mjs`, then tsc), typechecks the tests, and runs
+vitest. The build writes `dist/script/s.js`, `dist/script/h.js` and `src/heat-script.ts` (the
+`heatScript` export, generated from h.js's bytes; a test pins the two equal), so it runs before tsc. `dist/` is committed because consumers install from git tags; the pre-push
 `tag-dist-gate` refuses a `v*` tag whose `dist/` does not reproduce from `src/`.
 There is no GitHub Actions workflow in this repo, by design: `.husky/pre-push` is the
 gate.

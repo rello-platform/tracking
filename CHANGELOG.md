@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.10.0 — 2026-11-30 (HEATMAPS H4: `heat.click`, s.v1.3 and the `/t/h.v1.js` body; Platform KA prompt 2472)
+
+Design: DESIGN-TRACKING-HEATMAPS-261129 §B limit 1, §C.1, §C.3–§C.5 and §G row H4.
+
+- **`heat.click`, the 13th stored event.** Fields `pageId`, `widthClass`, `layer`, `x`, `y`, `docHeight`, `sectionId`,
+  `sectionY`, each a bounded number, an enum (`HEAT_WIDTH_CLASSES`, `HEAT_LAYERS`) or an allow-listed slug; `.strict()`.
+  It is refused unless the surface is `marketing` or `tenant_site`. `layer: "fixed"` needs `y` ≤ 1000 and no
+  `docHeight`, `sectionId` or `sectionY`. `layer: "doc"` needs `docHeight` and `y` ≤ `docHeight`. `sectionId` and
+  `sectionY` come together or not at all. The guards pass over all 13 schemas.
+- **s.v1.3 (`dist/script/s.js`, new bytes: 3,377 B gzip-9, limit 3,584).**
+  - `__rt.h` beside `__rt.ads`. It pushes `heat.click` with this load's `pageId` and the path through the existing
+    transport, and the caller cannot set the name or the `pageId`.
+  - `/t/h.v1.js` is appended in the same idle callback after `load` as `/t/a.v1.js`.
+  - One `onScroll()` right after the first `view()`: content above the fold sends its crossings at load, and a page
+    that fits the screen sends 100. It runs only where the scroll listener runs, never on `spoke_public`.
+  - **s.v1.2's bytes are unchanged where they are served.** They are v0.8.0's `dist/script/s.js` (sha256
+    `69d618de…`, the same bytes as v0.9.0), which the engine freezes at `/t/s.v1.2.js` in H5. This release must
+    be served at `/t/s.v1.3.js`, never at `/t/s.v1.2.js`.
+- **`heatScript`, the `/t/h.v1.js` body (`dist/script/h.js`, 624 B gzip-9, limit `HEAT_GZIP_LIMIT_BYTES` = 1,024).**
+  Built from `src/script/heat.ts` by `scripts/build-script.mjs`, which also writes `src/heat-script.ts` from those
+  bytes. `npm run compile` now runs the script build before tsc.
+  - It records click positions only, on two layers (fixed: viewport permilles; doc: document position + section).
+  - The ancestor walk is capped at 32 elements.
+  - Trusted clicks only, at most 50 per page load, nothing stored.
+- **Tests.**
+  - New: `tests/heat-schema.test.ts`, `tests/heat-script.test.ts` (fake DOM plus a property test over random DOMs)
+    and `tests/script-heat-hook.test.ts`.
+  - `script-vendor` now also runs over `h.js`.
+  - Changed for s.v1.3: `schemas` (13 events), `script-ads` and `script-surface`. The loader list adds
+    `/t/h.v1.js`, and the first batch now carries the load-time crossings 25 and 50 of those harnesses' 600-of-1,000 px
+    page.
+  - 400 → 482.
+- **Unchanged:** the registries, the server helper, the redirect and the ads loader. No consumer yet: the engine
+  still pins v0.8.0, and H5 moves the pin.
+
 ## v0.9.0 — 2026-11-28 (HOME INSIGHT HI-04: six Rello screen names, spec RELLO-HOME-INSIGHT §9 HI-04, seam X-29)
 
 Registry only. `ROUTES.rello` gains the six screen names Rello will send as `screen.opened` for Home Insight (HI-52,

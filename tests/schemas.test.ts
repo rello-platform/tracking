@@ -20,9 +20,10 @@ const featuresFixture = Object.fromEntries(APP_SLUGS.map((a) => [a, a === RELLO 
 const WITH_FEATURE = buildEventSchemas({ features: featuresFixture, routes: ROUTES });
 const schemaFor = (name: string) => (name === "feature.used" ? WITH_FEATURE : EVENT_SCHEMAS)[name as keyof typeof EVENT_SCHEMAS];
 
-describe("the 12 events (plan §3.1)", () => {
-  test("12 of 12 event names have a schema", () => {
-    expect(EVENT_NAMES).toHaveLength(12);
+describe("the 13 events (plan §3.1; heat.click is the 13th, HEATMAPS H4)", () => {
+  test("13 of 13 event names have a schema, heat.click last", () => {
+    expect(EVENT_NAMES).toHaveLength(13);
+    expect(EVENT_NAMES[12]).toBe("heat.click");
     expect(Object.keys(EVENT_SCHEMAS).sort()).toEqual([...EVENT_NAMES].sort());
     expect(Object.keys(VALID).sort()).toEqual([...EVENT_NAMES].sort());
   });

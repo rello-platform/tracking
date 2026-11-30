@@ -169,8 +169,12 @@ describe("controls: every other surface sends what it sent at v0.3.0 (marketing 
     { name: "widget.use", widgetId: "rate-calc", action: "change", path },
     { name: "page.leave", activeMs: "number", path },
   ];
-  /** S12b: the loader's report rides in the batch after the first (before the scrolls flush). */
-  const withDecision = (evs: unknown[]): unknown[] => [...evs.slice(0, 2), { name: "ads.decision", pageId: expect.any(String), reason: "served" }, ...evs.slice(2)];
+  /**
+   * S12b: the loader's report rides in the batch after the first. s.v1.3 (HEATMAPS H4, §B limit 1): the first
+   * batch now also carries the load-time crossings 25 and 50 (this harness's page: 600 of 1,000 px above the
+   * fold), so the report follows them, before 75 and 100 from the scroll.
+   */
+  const withDecision = (evs: unknown[]): unknown[] => [...evs.slice(0, 4), { name: "ads.decision", pageId: expect.any(String), reason: "served" }, ...evs.slice(4)];
 
   test.each([
     ["marketing", PATHNAME, true],
@@ -180,7 +184,7 @@ describe("controls: every other surface sends what it sent at v0.3.0 (marketing 
     const h = boot(surface);
     await h.play();
     expect(shape(h.sent)).toEqual(title ? withDecision(FULL(path, title)) : FULL(path, title));
-    expect(h.appended).toEqual(title ? ["script /t/a.v1.js"] : []);
+    expect(h.appended).toEqual(title ? ["script /t/a.v1.js", "script /t/h.v1.js"] : []);
   });
 
   test.each(["marketing", "tenant_site", "in_app"])("%s: the scroll, click and pagehide listeners and the IntersectionObserver are installed", (surface) => {

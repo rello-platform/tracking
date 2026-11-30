@@ -8,12 +8,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { ADS_VENDOR_HOSTNAMES, adsLoaderScript } from "../src/index";
 
-const SCRIPTS = readdirSync("dist/script").filter((f) => /^s.*\.js$/.test(f));
+const SCRIPTS = readdirSync("dist/script").filter((f) => /^[sh].*\.js$/.test(f));
 const VENDORISH = /facebook|fbevents|googletag|gtag\/js|google-analytics|googleadservices|doubleclick/i;
 
-describe("s.*.js carries no vendor hostname (§3.5 build test)", () => {
+describe("s.*.js and h.js carry no vendor hostname (§3.5 build test; h.js since HEATMAPS H4)", () => {
   test("there is a built page script to check", () => {
     expect(SCRIPTS).toContain("s.js");
+    expect(SCRIPTS).toContain("h.js");
   });
   test.each(SCRIPTS)("%s: no vendor hostname, no vendor-shaped string", (f) => {
     const src = readFileSync(`dist/script/${f}`, "utf8");
