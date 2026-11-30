@@ -134,7 +134,9 @@ describe("v0.9.0 changes nothing else", () => {
   test("every other app's ROUTES is byte-identical to v0.8.0", () => {
     for (const app of APP_SLUGS) {
       if (app === RELLO) continue;
-      expect([ROUTES[app].length, h16(ROUTES[app])], app).toEqual([...V080_ROUTES[app]]);
+      // HI-51 adds "/home/email/confirm" to home-scout (registry-home-scout-hi51); with it taken out, the list is v0.8.0's.
+      const list = app === "home-scout" ? ROUTES[app].filter((t) => t !== "/home/email/confirm") : ROUTES[app];
+      expect([list.length, h16(list)], app).toEqual([...V080_ROUTES[app]]);
     }
   });
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.0 (HOME INSIGHT HI-51: one Home Scout page template)
+
+Registry only. `ROUTES["home-scout"]` gains `/home/email/confirm`, the homeowner's resubscribe confirmation page
+(The-Home-Scout `src/app/(owner)/[agentSlug]/home/email/confirm/page.tsx`). It is an owner page under `[agentSlug]`,
+so v0.8.0's rule covers it, and Home Scout's `agent-pages-tracking-tag` guard refuses an agent page whose template is
+not registered here.
+
+- It sits just after `/home/auth` (the other session-less `/home` page). Nothing earlier can match it (no
+  `[param]` template at depth 3 under `/home`), and `/home` and `/home/auth` still match themselves.
+- **Unchanged:** every other app's `ROUTES`, every app's `FEATURES` (both pinned by hash against v0.9.0 in the new
+  test; v0.10.0 changed neither, so the same hashes hold against it), the event schemas, the page script, the server
+  helper, the redirect and the ads loader.
+- Tests: `tests/registry-home-scout-hi51.test.ts` (new). Older pins that list home-scout exactly take the new
+  template out before comparing.
+- Numbered 0.11.0 after #13 took v0.10.0 (merged with main at e86f7b2). No tag in this change: it follows merge.
+
 ## v0.10.0 — 2026-11-30 (HEATMAPS H4: `heat.click`, s.v1.3 and the `/t/h.v1.js` body; Platform KA prompt 2472)
 
 Design: DESIGN-TRACKING-HEATMAPS-261129 §B limit 1, §C.1, §C.3–§C.5 and §G row H4.

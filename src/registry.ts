@@ -186,6 +186,8 @@ export const ROUTES: Registry = registry({
     "/terms",
     "/[pageSlug]",
     "/home/auth",
+    // HOME INSIGHT HI-51: the resubscribe confirmation page (owner page, session-less like /home/auth).
+    "/home/email/confirm",
     "/realtors/assistance",
     "/realtors/budget",
     "/realtors/library",
