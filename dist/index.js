@@ -9,6 +9,8 @@
  * - S12b (ads): the client events `landing.adclick` / `ads.decision`, the ads constants, `adClickParams`,
  *   and the `/t/a.v1.js` body (`adsLoaderScript`, `adsNoTagScript`).
  * - HEATMAPS H4: `heat.click`, the `/t/h.v1.js` body (`heatScript`) and its limit (`HEAT_GZIP_LIMIT_BYTES`).
+ * - HEATMAPS H8: the engine's admin report answers as zod schemas + inferred types (`ScrollReportResponseSchema`,
+ *   `HeatReportResponseSchema` and their parts; GH-1706), for every reader to parse with instead of a local copy.
  */
 export * from "./schemas.js";
 export * from "./registry.js";
@@ -16,3 +18,4 @@ export * from "./guards.js";
 export * from "./ads.js";
 export * from "./ads-loader.js";
 export * from "./heat-script.js";
+export * from "./reports.js";
