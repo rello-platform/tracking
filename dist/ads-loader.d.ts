@@ -6,10 +6,12 @@
  * reviewed and size-tested in the package (§3.5: ≤ 2 KB gzip):
  * - `adsNoTagScript(reason)`: the no-tag answer, `window.__rt&&__rt.ads("<reason>")`, so every
  *   miss is reported back by the page script as `ads.decision` (§8 Rev 3).
- * - `adsLoaderScript({ metaPixelId?, googleTagId? })`: the served answer. It reports `served` first,
- *   then writes the Google tag with consent mode's default set BEFORE `config` (§3.2), and the
- *   Meta Pixel, each firing PageView only. A browser reporting GPC (a `Sec-GPC` header stripped on
- *   the way) gets all four Google consent types denied and no Meta Pixel (§3.2 Rev 2).
+ * - `adsLoaderScript({ metaPixelId?, googleTagId? })`: the served answer. A browser that reports GPC
+ *   on the page (`navigator.globalPrivacyControl === true`, the case where a `Sec-GPC` header was
+ *   stripped on the way) gets the same answer as one whose header said so: it reports `gpc_header`
+ *   and writes NO vendor script, neither Meta's nor Google's (KA 2865: Google follows Meta; v0.13.0).
+ *   Any other browser gets `served` first, then the Google tag with consent mode's default set BEFORE
+ *   `config` (§3.2), and the Meta Pixel, each firing PageView only.
  *
  * Every id is checked against its vendor's shape before it is written into the script, so a
  * config value can never become code. A bad id or reason throws a RangeError: the caller (the

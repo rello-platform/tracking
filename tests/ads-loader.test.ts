@@ -59,12 +59,50 @@ describe("the served loader", () => {
     expect(h.dl[0]![2]).toEqual({ ad_storage: "granted", analytics_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" });
     expect(h.fbq).toEqual([["init", META], ["track", "PageView"]]);
   });
-  test("GPC reported by the browser: all four consent types denied, and no Meta Pixel (§3.2 Rev 2)", () => {
+  test("GPC reported by the browser: neither vendor's script is written, nothing queued, reported as gpc_header, never served (KA 2865: Google follows Meta)", () => {
     const h = run(adsLoaderScript({ metaPixelId: META, googleTagId: GOOGLE }), { gpc: true });
-    expect(h.log[0]).toBe("ads:served");
-    expect(h.dl[0]![2]).toEqual({ ad_storage: "denied", analytics_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+    expect(h.appended).toEqual([]);
+    expect(h.dl).toEqual([]);
     expect(h.fbq).toBeNull();
-    expect(h.appended.some((u) => u.includes("facebook"))).toBe(false);
+    expect(h.window.gtag).toBeUndefined();
+    expect(h.log).toEqual(["ads:gpc_header"]);
+    expect(h.log).not.toContain("ads:served");
+  });
+  test("GPC reported by the browser, one vendor configured: same outcome for Google alone and for Meta alone", () => {
+    for (const cfg of [{ googleTagId: GOOGLE }, { metaPixelId: META }]) {
+      const h = run(adsLoaderScript(cfg), { gpc: true });
+      expect(h.appended).toEqual([]);
+      expect(h.dl).toEqual([]);
+      expect(h.log).toEqual(["ads:gpc_header"]);
+    }
+  });
+  test("GPC reported by the browser: the page makes no request to either vendor's host (script, pixel or image)", () => {
+    const requests: string[] = [];
+    const window: Record<string, unknown> = { navigator: { globalPrivacyControl: true }, __rt: { ads: () => undefined } };
+    window.window = window;
+    window.fetch = (u: string) => (requests.push(String(u)), Promise.resolve());
+    window.XMLHttpRequest = function () { return { open: (_m: string, u: string) => requests.push(String(u)), send: () => undefined }; };
+    window.Image = function () { const o = {} as { src?: string }; Object.defineProperty(o, "src", { set: (v: string) => requests.push(String(v)) }); return o; };
+    window.document = { createElement: () => ({}), head: { appendChild: (s: { src?: string }) => (requests.push(String(s.src)), s) } };
+    vm.runInNewContext(adsLoaderScript({ metaPixelId: META, googleTagId: GOOGLE }), window);
+    expect(requests).toEqual([]);
+  });
+  test("a browser that does not report GPC (flag false, absent, or not exactly true) still gets the full loader", () => {
+    for (const nav of [{ globalPrivacyControl: false }, {}, { globalPrivacyControl: "true" }, { globalPrivacyControl: 1 }]) {
+      const log: string[] = [];
+      const appended: string[] = [];
+      const window: Record<string, unknown> = { navigator: nav, __rt: { ads: (r: string) => log.push(`ads:${r}`) } };
+      window.window = window;
+      window.document = { createElement: () => ({ src: "" }), head: { appendChild: (s: { src: string }) => (appended.push(s.src), s) } };
+      vm.runInNewContext(adsLoaderScript({ metaPixelId: META, googleTagId: GOOGLE }), window);
+      expect(log).toEqual(["ads:served"]);
+      expect(appended).toHaveLength(2);
+    }
+  });
+  test("with GPC and no __rt on the page the loader still writes nothing and throws nothing", () => {
+    const h = run(adsLoaderScript({ metaPixelId: META, googleTagId: GOOGLE }), { gpc: true, noRt: true });
+    expect(h.appended).toEqual([]);
+    expect(h.dl).toEqual([]);
   });
   test("only the vendors configured are written", () => {
     expect(run(adsLoaderScript({ googleTagId: GOOGLE })).appended).toEqual([`https://www.googletagmanager.com/gtag/js?id=${GOOGLE}`]);

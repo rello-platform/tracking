@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.13.0 (ads loader: Google follows Meta under the page's privacy signal; legal answers §4; Platform KA prompt 2883, ruling KA 2865)
+
+`adsLoaderScript` (the body of `/t/a.v1.js`): a browser that reports Global Privacy Control on the page
+(`navigator.globalPrivacyControl === true`) now gets NO vendor script, Meta's or Google's. Before, the loader skipped Meta
+but still wrote Google's gtag block (consent default "denied") and reported `served`, so a GPC browser still requested
+`googletagmanager.com`. Now it reports `gpc_header` (the label the engine's header path already uses; the page flag and the
+header give the same outcome) and returns before writing anything.
+
+- `src/ads-loader.ts`: after `gpc` is computed, `if(gpc){w.__rt&&w.__rt.ads("gpc_header");return}`. The `gpc?"denied":"granted"`
+  ternary is gone (the consent default is only ever written for a non-GPC browser, so it is always "granted") and the
+  `if(!gpc){...}` wrapper around the Meta block is gone. Header comment updated.
+- Reach label: page-flag GPC and header GPC both report `gpc_header`, so `ads.decision` by_reason does not tell them apart.
+  A separate reason would be a package plus engine change; none is added here.
+- A browser that does not report GPC (false, absent, anything but exactly `true`) gets the same loader as before: `served`
+  first, Google consent default before `config`, Meta Pixel, PageView only. Size stays within the 2 KB gzip limit (514 B gzip with both
+  vendors at their longest ids; 509 B at 0.12.0).
+- Tests: `tests/ads-loader.test.ts` GPC case rewritten (no script appended, no dataLayer entry, no fbq/gtag, log
+  `["ads:gpc_header"]`, never `ads:served`); new cases for one vendor alone, zero requests to either vendor host (script,
+  image, fetch, XHR), non-GPC values still served, and no `__rt` on the page.
+- **Unchanged:** the engine's header-GPC path, the EEA rule, the page script, the CSP, the event schemas, `FEATURES`,
+  `ROUTES`, the report schemas.
+- Takes the Tracking Engine from v0.10.0 to v0.13.0 (0.11.0 is registry only; 0.12.0 adds report schemas; neither touches
+  the loader path).
+
 ## 0.12.0 (HEATMAPS H8: the engine's report answers as package schemas; GH-1706; Platform KA prompt 2507)
 
 New `src/reports.ts`, exported from the package root: the Tracking Engine's two admin page reports as zod schemas plus the
