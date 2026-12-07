@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.14.0 (ads loader: Google Analytics 4 beside the Google Ads tag; Platform KA prompt 3028, Kelly 2026-12-07)
+
+Kelly: *"I would like us to send signals to google analytics. It cant hurt…"* (relayed by the Websites KA, KA 3020). This
+reverses the 11-20 "no Google Analytics" line for GA4 only; the first-party tracking is unchanged.
+
+`adsLoaderScript` (the body of `/t/a.v1.js`) takes an optional `ga4MeasurementId`:
+- **One gtag.js per page.** The Google block is written when a Google Ads tag id OR a GA4 id is set: the consent default
+  (unchanged, before any `config`), `js`, then `config` for the Ads tag id and `config` for the GA4 id (a GA4 id equal to the
+  Ads tag id is configured once). The script loaded is `gtag/js?id=` the Ads tag id when there is one, else the GA4 id.
+- **A GA4-only config** (no Meta, no Ads tag) loads only gtag.js with the GA4 id: no Meta Pixel.
+- **Same consent:** GA4 sits inside the same served branch, so it is written only when the loader is served; a browser
+  reporting GPC on the page gets nothing (`gpc_header`), GA4 included.
+- **Id shape:** `GA4_MEASUREMENT_ID_RE` = `^G-[A-Z0-9]{4,20}$`, exported so the engine's write check uses this one. Anything
+  else throws a RangeError (the engine then serves no tags, never a broken script). An `AW-`/`GT-` id in the GA4 field is refused.
+- **No GA4 id, no change:** a config without `ga4MeasurementId` gets 0.13.0's bytes exactly (a test pins them for AW + Meta).
+- Size: 521 B gzip with every id at its longest (514 B at 0.13.0; limit 2,048).
+- Tests (`tests/ads-loader.test.ts`, red first: 13 red before the change): AW + GA4 + Meta, GA4 only, Meta + GA4, GA4 = AW
+  id, GPC with GA4, 8 refused GA4 shapes, the 0.13.0 byte pin, size. Mutants killed: GA4 config dropped, GA4 regex widened,
+  GA4 unchecked, gtag.js always the Ads id, GA4 before the GPC check, GA4-only writing Meta.
+- **Unchanged:** `adsNoTagScript`, the page scripts, `ADS_VENDORS` (GA4 is not an `others` vendor: it shares the Google tag),
+  `ADS_VENDOR_HOSTNAMES` (already lists `www.google-analytics.com`), the event schemas, `FEATURES`, `ROUTES`.
+
 ## 0.13.0 (ads loader: Google follows Meta under the page's privacy signal; legal answers §4; Platform KA prompt 2883, ruling KA 2865)
 
 `adsLoaderScript` (the body of `/t/a.v1.js`): a browser that reports Global Privacy Control on the page

@@ -11,10 +11,12 @@
 import vm from "node:vm";
 import { gzipSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { ADS_LOADER_GZIP_LIMIT_BYTES, ADS_REASONS, ADS_VENDOR_HOSTNAMES, adsLoaderScript, adsNoTagScript } from "../src/index";
+import { ADS_LOADER_GZIP_LIMIT_BYTES, ADS_REASONS, ADS_VENDOR_HOSTNAMES, GA4_MEASUREMENT_ID_RE, adsLoaderScript, adsNoTagScript } from "../src/index";
 
 const META = "123456789012345";
 const GOOGLE = "G-ABC123XYZ9";
+const AW = "AW-18597975465";
+const GA4 = "G-7QK2M4XW1Z";
 
 function run(src: string, opts: { gpc?: boolean; noRt?: boolean } = {}) {
   const log: string[] = [];
@@ -126,6 +128,11 @@ describe("the served loader", () => {
   ])("refuses %s (a config value can never become code)", (_l, cfg) => {
     expect(() => adsLoaderScript(cfg as never)).toThrow(RangeError);
   });
+  test(`≤ 2 KB gzip with every id at its longest, GA4 included (§3.5)`, () => {
+    const src = adsLoaderScript({ metaPixelId: "9".repeat(20), googleTagId: `AW-${"Z".repeat(20)}`, ga4MeasurementId: `G-${"Z".repeat(20)}` });
+    const gz = gzipSync(Buffer.from(src), { level: 9 }).length;
+    expect(gz, `a.v1.js is ${gz} B gzip`).toBeLessThanOrEqual(ADS_LOADER_GZIP_LIMIT_BYTES);
+  });
   test(`≤ 2 KB gzip with both vendors at their longest ids (§3.5)`, () => {
     const src = adsLoaderScript({ metaPixelId: "9".repeat(20), googleTagId: `AW-${"Z".repeat(20)}` });
     const gz = gzipSync(Buffer.from(src), { level: 9 }).length;
@@ -135,5 +142,68 @@ describe("the served loader", () => {
   test("the vendor hostname list names the two vendors the loader writes", () => {
     const src = adsLoaderScript({ metaPixelId: META, googleTagId: GOOGLE });
     expect(ADS_VENDOR_HOSTNAMES.filter((h) => src.includes(h)).sort()).toEqual(["connect.facebook.net", "www.googletagmanager.com"]);
+  });
+});
+
+describe("GA4 beside the Google Ads tag (Platform KA prompt 3028: one gtag.js, one more config)", () => {
+  test("AW + GA4 + Meta: ONE gtag.js load, consent default first, then config AW and config GA4; Meta as before", () => {
+    const h = run(adsLoaderScript({ metaPixelId: META, googleTagId: AW, ga4MeasurementId: GA4 }));
+    expect(h.log[0]).toBe("ads:served");
+    const gtagLoads = h.appended.filter((u) => u.startsWith("https://www.googletagmanager.com/gtag/js"));
+    expect(gtagLoads).toEqual([`https://www.googletagmanager.com/gtag/js?id=${AW}`]);
+    const cmds = h.dl.map((a) => a.slice(0, 2).map(String).join(" "));
+    expect(cmds[0]).toBe("consent default");
+    expect(cmds.filter((c) => c.startsWith("config "))).toEqual([`config ${AW}`, `config ${GA4}`]);
+    expect(h.fbq).toEqual([["init", META], ["track", "PageView"]]);
+  });
+  test("GA4 only (no Meta, no AW): only gtag.js with the GA4 id, consent default then config GA4, no Meta", () => {
+    const h = run(adsLoaderScript({ ga4MeasurementId: GA4 }));
+    expect(h.log).toEqual(["ads:served", `script:https://www.googletagmanager.com/gtag/js?id=${GA4}`]);
+    expect(h.appended).toEqual([`https://www.googletagmanager.com/gtag/js?id=${GA4}`]);
+    const cmds = h.dl.map((a) => a.slice(0, 2).map(String).join(" "));
+    expect(cmds).toEqual(["consent default", `js ${String(h.dl[1]![1])}`, `config ${GA4}`]);
+    expect(h.fbq).toBeNull();
+    expect(h.window.fbq).toBeUndefined();
+  });
+  test("Meta + GA4 (no AW): one gtag.js with the GA4 id, plus the Meta Pixel", () => {
+    const h = run(adsLoaderScript({ metaPixelId: META, ga4MeasurementId: GA4 }));
+    expect(h.appended.sort()).toEqual(["https://connect.facebook.net/en_US/fbevents.js", `https://www.googletagmanager.com/gtag/js?id=${GA4}`]);
+    expect(h.dl.filter((a) => a[0] === "config").map((a) => a[1])).toEqual([GA4]);
+  });
+  test("a GA4 id equal to the Google tag id is configured once", () => {
+    const h = run(adsLoaderScript({ googleTagId: GA4, ga4MeasurementId: GA4 }));
+    expect(h.dl.filter((a) => a[0] === "config").map((a) => a[1])).toEqual([GA4]);
+    expect(h.appended).toHaveLength(1);
+  });
+  test("GPC reported by the browser: GA4 is not written either (no gtag.js, nothing queued), gpc_header", () => {
+    for (const cfg of [{ ga4MeasurementId: GA4 }, { googleTagId: AW, ga4MeasurementId: GA4, metaPixelId: META }]) {
+      const h = run(adsLoaderScript(cfg), { gpc: true });
+      expect(h.appended).toEqual([]);
+      expect(h.dl).toEqual([]);
+      expect(h.window.gtag).toBeUndefined();
+      expect(h.log).toEqual(["ads:gpc_header"]);
+    }
+  });
+  test.each([
+    ["an AW id in the GA4 field", "AW-18597975465"],
+    ["a GT container id", "GT-ABCD1234"],
+    ["lower case", "g-7qk2m4xw1z"],
+    ["a UA property", "UA-1234567-1"],
+    ["a script break", 'G-ABCD"+alert(1)+"'],
+    ["too short", "G-ABC"],
+    ["too long", `G-${"A".repeat(21)}`],
+    ["empty", ""],
+  ])("refuses a GA4 id that is %s (never written into the script)", (_l, id) => {
+    expect(GA4_MEASUREMENT_ID_RE.test(id)).toBe(false);
+    expect(() => adsLoaderScript({ ga4MeasurementId: id })).toThrow(RangeError);
+    expect(() => adsLoaderScript({ googleTagId: AW, ga4MeasurementId: id })).toThrow(RangeError);
+  });
+  test("GA4_MEASUREMENT_ID_RE takes a real-shaped measurement id", () => {
+    for (const id of [GA4, "G-ABCD", `G-${"9".repeat(20)}`]) expect(GA4_MEASUREMENT_ID_RE.test(id)).toBe(true);
+  });
+  test("without a GA4 id the served bytes are exactly 0.13.0's (the three live hosts get the same loader)", () => {
+    // 0.13.0's body for AW + Meta, pinned so this release cannot change what a host with no GA4 id is served.
+    const want = `(function(w,d){try{var gpc=!!(w.navigator&&w.navigator.globalPrivacyControl===true);if(gpc){w.__rt&&w.__rt.ads("gpc_header");return}w.__rt&&w.__rt.ads("served");w.dataLayer=w.dataLayer||[];var gt=w.gtag=w.gtag||function(){w.dataLayer.push(arguments)};gt("consent","default",{ad_storage:"granted",analytics_storage:"granted",ad_user_data:"granted",ad_personalization:"granted"});gt("js",new Date);gt("config","${AW}");var s=d.createElement("script");s.async=!0;s.src="https://www.googletagmanager.com/gtag/js?id=${AW}";d.head.appendChild(s);if(!w.fbq){var n=w.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!w._fbq)w._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];var s=d.createElement("script");s.async=!0;s.src="https://connect.facebook.net/en_US/fbevents.js";d.head.appendChild(s);}w.fbq("init","${META}");w.fbq("track","PageView")}catch(e){}})(window,document);`;
+    expect(adsLoaderScript({ metaPixelId: META, googleTagId: AW })).toBe(want);
   });
 });
