@@ -6,12 +6,18 @@
  * reviewed and size-tested in the package (§3.5: ≤ 2 KB gzip):
  * - `adsNoTagScript(reason)`: the no-tag answer, `window.__rt&&__rt.ads("<reason>")`, so every
  *   miss is reported back by the page script as `ads.decision` (§8 Rev 3).
- * - `adsLoaderScript({ metaPixelId?, googleTagId? })`: the served answer. A browser that reports GPC
+ * - `adsLoaderScript({ metaPixelId?, googleTagId?, ga4MeasurementId? })`: the served answer. A browser that reports GPC
  *   on the page (`navigator.globalPrivacyControl === true`, the case where a `Sec-GPC` header was
  *   stripped on the way) gets the same answer as one whose header said so: it reports `gpc_header`
  *   and writes NO vendor script, neither Meta's nor Google's (KA 2865: Google follows Meta; v0.13.0).
  *   Any other browser gets `served` first, then the Google tag with consent mode's default set BEFORE
  *   `config` (§3.2), and the Meta Pixel, each firing PageView only.
+ * - GA4 (v0.14.0, Platform KA prompt 3028, Kelly 2026-12-07 "send signals to google analytics"): a Google Analytics 4
+ *   measurement id rides the SAME gtag block: one gtag.js load (the Google Ads tag's id when there is one, else the
+ *   GA4 id), one consent default, then `config` for the Ads tag and `config` for GA4. It is written only when the
+ *   loader is served at all, so it follows exactly the Ads tags' decision (switch, region, GPC header and page flag,
+ *   opt-out, identity); a GA4-only config loads only gtag.js, never Meta. A config with no GA4 id gets 0.13.0's
+ *   bytes exactly (tested).
  *
  * Every id is checked against its vendor's shape before it is written into the script, so a
  * config value can never become code. A bad id or reason throws a RangeError: the caller (the
@@ -25,6 +31,8 @@ export const ADS_LOADER_GZIP_LIMIT_BYTES = 2048;
 export const ADS_VENDOR_HOSTNAMES = ["connect.facebook.net", "www.googletagmanager.com", "www.google-analytics.com", "googleads.g.doubleclick.net", "www.googleadservices.com"];
 const META_PIXEL_ID = /^[0-9]{5,20}$/;
 const GOOGLE_TAG_ID = /^(?:G|AW|GT|DC)-[A-Z0-9]{4,20}$/;
+/** A Google Analytics 4 measurement id: `G-` and 4–20 upper-case letters or digits. Exported so the engine's write check is this one. */
+export const GA4_MEASUREMENT_ID_RE = /^G-[A-Z0-9]{4,20}$/;
 /** The no-tag answer for `reason` (never `served`: a no-tag answer that said "served" would count a miss as reach). */
 export function adsNoTagScript(reason) {
     if (reason === "served" || !ADS_REASONS.includes(reason))
@@ -33,18 +41,23 @@ export function adsNoTagScript(reason) {
 }
 /** The served loader for one host's config. At least one vendor id is required. */
 export function adsLoaderScript(cfg) {
-    const { metaPixelId: meta, googleTagId: google } = cfg ?? {};
-    if (meta === undefined && google === undefined)
+    const { metaPixelId: meta, googleTagId: google, ga4MeasurementId: ga4 } = cfg ?? {};
+    if (meta === undefined && google === undefined && ga4 === undefined)
         throw new RangeError("adsLoaderScript: no vendor configured");
     if (meta !== undefined && !META_PIXEL_ID.test(meta))
         throw new RangeError("adsLoaderScript: metaPixelId is not a Meta Pixel id");
     if (google !== undefined && !GOOGLE_TAG_ID.test(google))
         throw new RangeError("adsLoaderScript: googleTagId is not a Google tag id");
+    if (ga4 !== undefined && !GA4_MEASUREMENT_ID_RE.test(ga4))
+        throw new RangeError("adsLoaderScript: ga4MeasurementId is not a GA4 measurement id");
     const s = (src) => `var s=d.createElement("script");s.async=!0;s.src="${src}";d.head.appendChild(s);`;
-    const g = google
+    // One gtag.js per page: the Ads tag's id when set, else GA4's. Each id gets its own `config`, GA4 once.
+    const ids = [google, ga4].filter((x, i, a) => x !== undefined && a.indexOf(x) === i);
+    const g = ids.length
         ? `w.dataLayer=w.dataLayer||[];var gt=w.gtag=w.gtag||function(){w.dataLayer.push(arguments)};` +
-            `gt("consent","default",{ad_storage:"granted",analytics_storage:"granted",ad_user_data:"granted",ad_personalization:"granted"});gt("js",new Date);gt("config","${google}");` +
-            s(`https://www.googletagmanager.com/gtag/js?id=${google}`)
+            `gt("consent","default",{ad_storage:"granted",analytics_storage:"granted",ad_user_data:"granted",ad_personalization:"granted"});gt("js",new Date);` +
+            ids.map((id) => `gt("config","${id}");`).join("") +
+            s(`https://www.googletagmanager.com/gtag/js?id=${ids[0]}`)
         : "";
     const m = meta
         ? `if(!w.fbq){var n=w.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!w._fbq)w._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];` +
