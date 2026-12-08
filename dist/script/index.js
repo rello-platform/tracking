@@ -14,8 +14,11 @@
  *
  * s.v1.3 (HEATMAPS H4, design §B limit 1 and §C.5): `__rt.h` beside `__rt.ads`, `/t/h.v1.js` appended
  * in the same idle callback as `/t/a.v1.js`, and one depth check right after the first view.
+ *
+ * s.v1.4 (Platform KA 3085, design a3-3083 §2a): the cross-site hop's link decorator, below.
  */
 import { createTransport, matchTemplate } from "./core.js";
+import { HOP_HOSTS } from "./hop-hosts.js";
 const PAGE_TYPES = "home feature pricing compare integrations about blog article contact legal signup listing portal app other".split(" ");
 const SLUG = /^[a-z0-9-]{1,64}$/;
 /** S12 design §5.1: the four ad-click keys and their value shape (the same as AD_CLICK_KEYS / AD_CLICK_VALUE in ../ads.ts; a test pins them equal). */
@@ -51,6 +54,7 @@ const safe = (f) => (...a) => {
         catch {
             st = undefined;
         }
+        const gpc = navigator.globalPrivacyControl === true;
         const rnd = () => (w.crypto?.randomUUID ? w.crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
         // S12 design §8 Rev 3 reach block: one pageId per document load, never per SPA route change.
         const pageId = rnd();
@@ -63,7 +67,7 @@ const safe = (f) => (...a) => {
             sendBeacon: navigator.sendBeacon ? (u, b) => navigator.sendBeacon(u, b) : undefined,
             storage: st,
             random: rnd,
-            gpc: navigator.globalPrivacyControl === true,
+            gpc,
         });
         const pathNow = () => {
             const p = location.pathname.slice(0, 512);
@@ -154,6 +158,22 @@ const safe = (f) => (...a) => {
                     t.push(withPath({ name: "widget.use", widgetId: wd.dataset.widget, action: ["change", "submit"].includes(act) ? act : "open" }));
                 }
             }), true);
+        // s.v1.4 (Platform KA 3085, design a3-3083 §2a): the cross-site hop. A primary click or keyboard activation (Enter
+        // dispatches a click) of a link to ANOTHER of our hosts (https, on HOP_HOSTS, generated from the engine's HOST_MAP)
+        // gets, just in time, this host's /t/x?u=<the link>: the engine carries who clicked across and lands on the same URL.
+        // Published pages only, never with GPC. Left alone: a modified or non-primary click, a download link, a target other
+        // than _self, a click the page already handled, any other host or a port, and a page whose own host is not on the list. Bubble
+        // phase, so the page's own handlers run first. Any error leaves the original href (`safe`).
+        if (published && !gpc && HOP_HOSTS.includes(location.host))
+            d.addEventListener("click", safe((ev) => {
+                // A target with no closest() (not an element) throws into `safe`: the link is left alone.
+                const a = ev.target.closest("a");
+                if (a && !(ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) && !a.hasAttribute("download") && (a.target || "_self") == "_self") {
+                    const u = new URL(a.href);
+                    if (u.protocol == "https:" && u.host != location.host && HOP_HOSTS.includes(u.host))
+                        a.href = "/t/x?u=" + encodeURIComponent(u.href);
+                }
+            }));
         const add = safe((src) => {
             const s = d.createElement("script");
             s.src = src;
