@@ -14,8 +14,12 @@
  *
  * s.v1.3 (HEATMAPS H4, design §B limit 1 and §C.5): `__rt.h` beside `__rt.ads`, `/t/h.v1.js` appended
  * in the same idle callback as `/t/a.v1.js`, and one depth check right after the first view.
+ *
+ * s.v1.4 (Platform KA 3085, design a3-3083 §2a): the cross-site hop's link decorator, below (GD-4505: window bubble,
+ * href back on the next task).
  */
 import { createTransport, matchTemplate, type ClientEvent } from "./core.js";
+import { HOP_HOSTS } from "./hop-hosts.js";
 
 const PAGE_TYPES = "home feature pricing compare integrations about blog article contact legal signup listing portal app other".split(" ");
 const SLUG = /^[a-z0-9-]{1,64}$/;
@@ -54,6 +58,7 @@ const safe =
     } catch {
       st = undefined;
     }
+    const gpc = (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
     const rnd = (): string => (w.crypto?.randomUUID ? w.crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
     // S12 design §8 Rev 3 reach block: one pageId per document load, never per SPA route change.
     const pageId = rnd();
@@ -66,7 +71,7 @@ const safe =
       sendBeacon: navigator.sendBeacon ? (u, b) => navigator.sendBeacon(u, b) : undefined,
       storage: st,
       random: rnd,
-      gpc: (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true,
+      gpc,
     });
 
     const pathNow = (): string | undefined => {
@@ -167,6 +172,33 @@ const safe =
       }),
       true,
     );
+
+    // s.v1.4 (Platform KA 3085, design a3-3083 §2a): the cross-site hop. A primary click or keyboard activation (Enter
+    // dispatches a click) of a link to ANOTHER of our hosts (https, on HOP_HOSTS, generated from the engine's HOST_MAP)
+    // goes through this host's /t/x?u=<the link>: the engine carries who clicked across and lands on the same URL.
+    // Published pages only, never with GPC. Left alone: a modified or non-primary click, a download link, a target other
+    // than _self, a canceled click, any other host or a port, and a page whose own host is not on the list. Any error
+    // leaves the original href (`safe`).
+    // GD-4505 (KA 3087): the href is changed only for the end of this one dispatch. The listener is on WINDOW (bubble),
+    // the last stop of a click, so every element and document handler has run and a click they canceled is never
+    // touched; the original href is put back on the next task, after the browser has read it, so a window listener that
+    // runs after this one and cancels leaves the link as it was, and the next click on it (a ctrl-click) is unchanged.
+    if (published && !gpc && HOP_HOSTS.includes(location.host))
+      w.addEventListener(
+        "click",
+        safe((ev: MouseEvent) => {
+          // A target with no closest() (not an element) throws into `safe`: the link is left alone.
+          const a = (ev.target as Element).closest("a");
+          if (a && !(ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) && !a.hasAttribute("download") && !a.target.replace("_self", "")) {
+            // The link's own URL parts (HTMLHyperlinkElementUtils): an href that is not a URL reads ":" and "", left alone.
+            const o = a.href;
+            if (a.protocol == "https:" && a.host != location.host && HOP_HOSTS.includes(a.host)) {
+              a.href = "/t/x?u=" + encodeURIComponent(o);
+              w.setTimeout(() => (a.href = o));
+            }
+          }
+        }),
+      );
 
     const add = safe((src: string) => {
       const s = d.createElement("script");

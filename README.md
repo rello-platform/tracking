@@ -65,6 +65,18 @@ adds `__rt.h` beside `__rt.ads` and appends `/t/h.v1.js` in the same idle callba
 `/t/a.v1.js`. The engine serves this build at `/t/s.v1.3.js`; `/t/s.v1.2.js` keeps v0.8.0's bytes
 (sha256 `69d618de…`, frozen by the engine, H5).
 
+**s.v1.4 (unreleased, Platform KA 3085: the cross-site hop).** On `marketing` and `tenant_site` pages of one of our
+hosts, a primary click or keyboard activation of a link to ANOTHER of our hosts (https, a host on `HOP_HOSTS`,
+`src/script/hop-hosts.ts`, generated from the engine's `HOST_MAP` by `node scripts/hop-hosts.mjs <tracking-engine
+wrangler.jsonc>` at release; `--check` refuses a stale list) gets, just in time, this host's `/t/x?u=<the link>`; the
+engine carries who clicked across and lands on the same URL. Left alone: a modified or non-primary click, a `download`
+link, a target other than `_self`, a click the page already handled (`defaultPrevented`), any other host, a page whose
+own host is not on the list, and any browser reporting GPC. Any error leaves the original href. The listener is on
+`window` (bubble), so a click any element or document handler canceled is never touched, and the original href is put
+back on the next task, after the browser has read it: a later window listener's cancel leaves the link as it was
+(GD-4505). The engine serves this
+build at `/t/s.v1.4.js` once it is released and embedded; `/t/s.v1.3.js` keeps v0.14.0's bytes.
+
 **It never throws into the page (v0.1.1, GD-2739).** Every callback it installs is guarded,
 and `rt_q` is validated on every read: anything that is not a well-formed batch is dropped and
 counted, never trusted. It wraps `history.pushState` / `replaceState` (a `replaceState` counts as
