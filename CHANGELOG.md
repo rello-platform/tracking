@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased (s.v1.4: the cross-site hop's link decorator; Platform KA prompt 3085, design a3-3083 §2a, KA ruling 3082)
+## 0.15.0 (s.v1.4: the cross-site hop's link decorator; Platform KA prompt 3085, design a3-3083 §2a, KA ruling 3082)
 
-Not tagged: the release (version, tag, publish) is the KA's after the audit, and pairs with tracking-engine PR #42.
+Released 2026-12-08 (Platform KA prompt 3112) after PLATFORM AUDIT 221 CLEAR at c251d21 (merged as #17). `HOP_HOSTS`
+re-checked at release against tracking-engine@67f303d's HOST_MAP: unchanged (`--check` passes). The engine serves it as
+`/t/s.v1.4.js`; the hop stays inert until the engine's `HANDOFF_KEY` is set.
 
 - **The decorator** (`src/script/index.ts`): on published pages (`marketing`, `tenant_site`) of one of our hosts, a primary
   click or keyboard activation (Enter dispatches a click) of a link to ANOTHER of our hosts gets, just in time, this host's
