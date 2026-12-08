@@ -44,11 +44,30 @@ class Anchor extends Element {
   hasAttribute(n: string) {
     return Object.hasOwn(this.attrs, n);
   }
+  // HTMLHyperlinkElementUtils, as a browser gives them: parsed from href; an href that is not a URL reads ":" and "".
+  private part(k: "protocol" | "host") {
+    try {
+      return new URL(this.href)[k];
+    } catch {
+      return k == "protocol" ? ":" : "";
+    }
+  }
+  get protocol() {
+    return this.part("protocol");
+  }
+  get host() {
+    return this.part("host");
+  }
 }
 
-function boot(o: { surface?: string; host?: string; gpc?: boolean } = {}) {
+function boot(o: { surface?: string; host?: string; gpc?: boolean; windowCancelsFirst?: boolean } = {}) {
   const docL: Record<string, Listener[]> = {};
   const winL: Record<string, Listener[]> = {};
+  // GD-4505: a page's window listener registered BEFORE the script loads, which cancels every click.
+  if (o.windowCancelsFirst) winL.click = [cancel];
+  const timers: Array<() => void> = [];
+  /** Where the browser went: the link's href read at the end of dispatch of a click no listener canceled. */
+  const navs: string[] = [];
   const on = (m: Record<string, Listener[]>) => (k: string, f: Listener) => void (m[k] ??= []).push(f);
   const document = {
     currentScript: { dataset: { surface: o.surface ?? "marketing" } },
@@ -64,7 +83,7 @@ function boot(o: { surface?: string; host?: string; gpc?: boolean } = {}) {
   };
   const window = {
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    setTimeout: () => 1,
+    setTimeout: (f: () => void) => timers.push(f),
     clearTimeout: () => {},
     fetch: () => Promise.resolve({ ok: true, status: 204 }),
     crypto: { randomUUID: () => "id-1" },
@@ -77,19 +96,37 @@ function boot(o: { surface?: string; host?: string; gpc?: boolean } = {}) {
   const location = { pathname: "/go/launch/", search: "", host, hostname: host };
   const navigator = { sendBeacon: () => true, ...(o.gpc ? { globalPrivacyControl: true } : {}) };
   vm.runInNewContext(SRC, { window, document, history: { pushState() {}, replaceState() {} }, location, navigator, Element, URL, URLSearchParams, console });
-  /** One click as the browser dispatches it to document listeners; returns the anchor's href after them. */
-  const click = (a: Element, ev: Record<string, unknown> = {}) => {
-    const e = { target: a, button: 0, detail: 1, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...ev };
-    // A browser dispatches to every listener whatever one of them does; the script's own must never throw (GD-2739).
-    (docL.click ?? []).forEach((f) => f(e));
+  const read = (el: Element) => {
     try {
-      return (a as Anchor).href;
+      return (el.closest?.("a") as Anchor | null)?.href ?? "<no link>";
     } catch {
       return "<href unreadable>";
     }
   };
-  return { click, docL };
+  /**
+   * One click as a browser dispatches it: the bubble path's document listeners, then window's (GD-4505), each whatever
+   * another did (the script's own must never throw, GD-2739). Then the link's activation behaviour: if no listener
+   * canceled the click, the browser reads the href NOW and follows it (recorded in `navs`). Only then do the timers set
+   * during the dispatch run (a later task). Returns the href the activation read, i.e. where the click goes.
+   */
+  const click = (a: Element, ev: Record<string, unknown> = {}) => {
+    const e = { target: a, button: 0, detail: 1, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...ev };
+    (docL.click ?? []).forEach((f) => f(e));
+    (winL.click ?? []).forEach((f) => f(e));
+    const at = read(a);
+    if (!e.defaultPrevented) navs.push(at);
+    timers.splice(0).forEach((f) => f());
+    return at;
+  };
+  return { click, docL, winL, navs };
 }
+/** A page handler that cancels the click (a router, a modal, a consent banner). */
+const cancel: Listener = (ev) => void ((ev as { defaultPrevented: boolean }).defaultPrevented = true);
+/** One that cancels only the first click it sees (a modal shown once), so the next click on the link is the page's own. */
+const cancelOnce = (): Listener => {
+  let n = 0;
+  return (ev) => void (n++ || cancel(ev));
+};
 const hop = (u: string) => `/t/x?u=${encodeURIComponent(u)}`;
 
 describe("s.v1.4 the hop decorator: a primary click on a link to ANOTHER of our hosts goes through this host's /t/x", () => {
@@ -104,8 +141,7 @@ describe("s.v1.4 the hop decorator: a primary click on a link to ANOTHER of our 
     const a = new Anchor(`https://${B}/pricing/`);
     const span = new Element("span");
     span.parent = a;
-    h.click(span);
-    expect(a.href).toBe(hop(`https://${B}/pricing/`));
+    expect(h.click(span)).toBe(hop(`https://${B}/pricing/`));
   });
 
   test("HOP-3 target=_self is decorated; the other two marketing hosts are on the list", () => {
@@ -164,6 +200,54 @@ describe("s.v1.4 the hop decorator leaves the link alone", () => {
     expect(value).toBe(U);
     expect(() => h.click(new Element("div"))).not.toThrow();
     expect(() => h.click({ nope: 1 } as unknown as Element)).not.toThrow();
+  });
+});
+
+describe("GD-4505: a click canceled after the script's listener leaves the link exactly as it was", () => {
+  const U = `https://${B}/pricing/?plan=pro#top`;
+
+  test("HOP-12 (the auditor's case) a document handler that runs after the script's cancels the click → the href is never changed, nothing is followed, and the next ctrl-click on the same link opens the original address", () => {
+    const h = boot();
+    const a = new Anchor(U);
+    h.docL.click!.push(cancelOnce());
+    h.click(a);
+    expect(a.href).toBe(U);
+    expect(h.navs).toEqual([]);
+    expect(h.click(a, { ctrlKey: true })).toBe(U);
+    expect(h.navs).toEqual([U]);
+  });
+
+  test("HOP-13 a window listener added after the script's cancels the click → once the click has finished dispatching the href is the original again, and a ctrl-click then opens the original address", () => {
+    const h = boot();
+    const a = new Anchor(U);
+    (h.winL.click ??= []).push(cancelOnce());
+    h.click(a);
+    expect(h.navs).toEqual([]);
+    expect(a.href).toBe(U);
+    expect(h.click(a, { ctrlKey: true })).toBe(U);
+    expect(h.navs).toEqual([U]);
+  });
+
+  test("HOP-14 a window listener registered before the script loads cancels the click → the href is never changed", () => {
+    const h = boot({ windowCancelsFirst: true });
+    const a = new Anchor(U);
+    let seen = "";
+    h.winL.click!.push(() => void (seen = a.href)); // the href any later listener reads during this dispatch
+    h.click(a);
+    expect(seen).toBe(U);
+    expect(a.href).toBe(U);
+    expect(h.navs).toEqual([]);
+  });
+
+  test("HOP-15 not canceled → the browser goes through this host's /t/x, and the link holds the original href again afterwards (Back from the next page, a second click with ctrl)", () => {
+    const h = boot();
+    const a = new Anchor(U);
+    expect(h.click(a)).toBe(hop(U));
+    expect(h.navs).toEqual([hop(U)]);
+    expect(a.href).toBe(U);
+    expect(h.click(a, { ctrlKey: true })).toBe(U);
+    expect(h.click(a)).toBe(hop(U)); // the next plain click hops again
+    expect(h.navs).toEqual([hop(U), U, hop(U)]);
   });
 });
 

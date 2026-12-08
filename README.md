@@ -71,7 +71,10 @@ hosts, a primary click or keyboard activation of a link to ANOTHER of our hosts 
 wrangler.jsonc>` at release; `--check` refuses a stale list) gets, just in time, this host's `/t/x?u=<the link>`; the
 engine carries who clicked across and lands on the same URL. Left alone: a modified or non-primary click, a `download`
 link, a target other than `_self`, a click the page already handled (`defaultPrevented`), any other host, a page whose
-own host is not on the list, and any browser reporting GPC. Any error leaves the original href. The engine serves this
+own host is not on the list, and any browser reporting GPC. Any error leaves the original href. The listener is on
+`window` (bubble), so a click any element or document handler canceled is never touched, and the original href is put
+back on the next task, after the browser has read it: a later window listener's cancel leaves the link as it was
+(GD-4505). The engine serves this
 build at `/t/s.v1.4.js` once it is released and embedded; `/t/s.v1.3.js` keeps v0.14.0's bytes.
 
 **It never throws into the page (v0.1.1, GD-2739).** Every callback it installs is guarded,
